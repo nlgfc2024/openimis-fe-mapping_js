@@ -5,6 +5,6 @@ export default {
   input: 'src/index.js',
   output: [{ file: pkg.module, format: 'es', sourcemap: true },
     { file: pkg.main, format: 'cjs', sourcemap: true }],
-  external: [/^@babel\//, /^@material-ui\//, /^@openimis\//, /^react($|-)/],
+  external: [/^maplibre-gl($|\/)/, /^@babel\//, /^@material-ui\//, /^@openimis\//, /^react($|-)/],
   plugins: [babel({ exclude: 'node_modules/**', babelHelpers: 'runtime' })],
 };

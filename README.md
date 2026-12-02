@@ -22,7 +22,9 @@ Frontend ModuleConfiguration key `fe-mapping`:
   "enabled": true,
   "viewRights": ["954001"],
   "projectRights": ["954004"],
-  "menuContributionKey": "openSearchReports.MainMenu"
+  "menuContributionKey": "openSearchReports.MainMenu",
+  "interactiveMapEnabled": true,
+  "basemapStyleUrl": "https://tiles.openfreemap.org/styles/liberty"
 }
 ```
 
@@ -49,11 +51,8 @@ npm run build
 NODE_PATH=../openimis-fe_js/node_modules node test/ui.test.js
 ```
 
-React 17, React Redux 7, Material UI 4 and fe-core are host peers. No installed
-node_modules source is edited. Host component tests cover view guards, existing
-picker use, read-only queries and project/legacy bridges. The retained SVG map
-supports polygons, labels, pan/zoom/fit; basemap, point layers and beneficiary GPS
-remain separate implementation chunks.
+React 17, React Redux 7, Material UI 4 and fe-core are host peers. Changes belong to the module repository; installed dependency source is not edited. Host component tests cover view guards, existing
+picker use, read-only queries and project/legacy bridges. The default MapLibre renderer provides an OpenFreeMap street basemap, mouse/touch navigation, fullscreen and a scale. The previous SVG renderer is retained as a browser fallback.
 
 ## Geographic point layers
 
@@ -61,9 +60,9 @@ The shared map displays stored latitude/longitude pairs alongside boundaries or
 on their own. Point visibility uses Material UI layer controls; clicking or
 keyboard-selecting a point shows its type, source identity, coordinates, quality
 status and last import time. Fit map includes the visible boundaries and the
-current point page. CoreMIS's district picker is retained, pagination uses the
+current geographic point page and complete authorised project household selection. CoreMIS's district picker is retained, pagination uses the
 existing Material UI table pagination component, and dates use CoreMIS's shared
-formatter. No additional map library/runtime is installed.
+formatter. MapLibre is a module dependency; host React and CoreMIS components are reused.
 
 Points come from `mappingPoints`. Selecting a micro-catchment restricts them to
 that area and its stored verified memberships; there is no polygon-based coverage
@@ -82,18 +81,16 @@ upstream source is current. Refresh map remains a local read.
 
 The shared map accepts an explicit `projectId` UUID. When project/GPS rights and
 the configured project overlay are enabled, it requests authorised household GPS
-from `mappingProjectHouseholds`. It displays one marker per household, with separate
-layer controls, pagination and household-labelled details. Household GPS can be
+from `mappingProjectHouseholdLocations`. It displays one marker per household, with separate
+layer controls, spatial clustering and household-labelled details. Household GPS can be
 shown without boundary references; project enrolments remain owned by CoreMIS.
 Configure `fe-mapping.gpsRights` and `fe-mapping.projectOverlayEnabled` through the
 backend Mapping configuration command. This module does not grant permissions.
 ## Households at a shared location
 
-Households with identical stored latitude/longitude on the current page share a
+Households with identical stored latitude/longitude in the complete authorised project selection share a
 counted marker. Click it or press Enter/Space, then use “Household at this location”
-to inspect each household's details. Counts describe the current page, not unseen
-households on other pages. Nearby coordinates are not merged, and no coordinates
-are rounded or displaced. Geographic reference markers remain separate.
+to inspect each household's details. Counts cover the complete authorised project selection. Nearby locations form weighted spatial clusters, while exact-coordinate groups retain their chooser. No source coordinates are rounded or displaced. Geographic reference markers remain separate.
 ## District overview and catchment selection
 
 Selecting a district loads all authorised catchment metadata pages and displays
@@ -105,7 +102,7 @@ and shapes crossing the district outline are not clipped to it.
 Project-authorised users can explore explicitly linked catchment projects. Select
 a project to reuse the existing separately authorised household GPS layer; clear
 it or disable project exploration to remove those household points. Project-page
-maps retain their pinned project/catchment context. No new basemap is introduced.
+maps retain their pinned project/catchment context. The interactive renderer uses the same CoreMIS data and permissions as the fallback map.
 
 Additional host interaction checks:
 
@@ -119,6 +116,22 @@ search, All / On map / No geometry filters, colour swatches and selected/status
 badges. List filtering does not hide or change source polygons. "On map" indicates
 available geometry, independently of the CoreMIS record-match status. Source-area
 relations and codes remain available in row tooltips and publication details.
-The full layer visibility legend is collapsed below the map. The micro-catchment selector uses the shared CoreMIS `Autocomplete` and Find
+The interactive map has a collapsible on-map layer panel and legend; the SVG fallback retains its controls below the map. The micro-catchment selector uses the shared CoreMIS `Autocomplete` and Find
 catchment uses the shared `TextInput`, with the standard underlined field styling
 used by District. Project selectors retain explicit raised labels.
+
+## Interactive dashboard development
+
+See [the implementation chunks, configuration and acceptance checks](docs/INTERACTIVE_DASHBOARD.md).
+
+## On-map layer exploration
+
+The interactive map has boundary/name/point/household controls and the existing authorised project exploration toggle in its on-map panel. Click a boundary or catchment name to inspect its existing CoreMIS publication status. Household markers open their authorised details and shared-coordinate chooser in a popup. Fullscreen retains the controls and popups. Source-area association labels, unavailable catchments in the list, project links and existing access checks are preserved.
+
+## Complete household clusters
+
+The household map uses the backend Mapping complete point feed (maximum 50,000 usable household records; oversized selections are rejected). Dark green clusters sum households across nearby GPS groups and expand when clicked; teal shared-GPS counts open the household chooser. Geographic reference-point pagination remains independent. See [the clustering implementation and acceptance guide](docs/INTERACTIVE_DASHBOARD.md#household-clustering).
+
+## Programme summary cards
+
+Four scoped cards show enrolled individuals, enrolled households, households with usable GPS and open projects. The gender breakdown covers directly enrolled individuals; household membership/head gender is not inferred. Values come from the authorised CoreMIS `mappingSummary` query, independently of clusters and pagination. Counts refresh with district/catchment/project selection and Refresh map. Missing permissions show unavailable values. See [metric definitions and acceptance checks](docs/INTERACTIVE_DASHBOARD.md#scoped-summary-cards).

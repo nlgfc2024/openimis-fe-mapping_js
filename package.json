@@ -1,6 +1,6 @@
 {
   "name": "@openimis/fe-mapping",
-  "version": "0.6.2",
+  "version": "0.10.1",
   "description": "Shared mapping dashboard for openIMIS and CoreMIS",
   "license": "AGPL-3.0-only",
   "repository": "https://github.com/nlgfc2024/openimis-fe-mapping_js",
@@ -11,25 +11,26 @@
   ],
   "scripts": {
     "build": "rollup -c",
-    "test": "node test/module.test.js && node test/geometry.test.js && node test/publication.test.js && node test/householdMarkers.test.js && node test/geoCollections.test.js"
+    "test": "node test/module.test.js && node test/geometry.test.js && node test/publication.test.js && node test/householdMarkers.test.js && node test/geoCollections.test.js && node test/mapFeatures.test.js"
   },
   "peerDependencies": {
-    "react": "^17.0.0",
-    "react-dom": "^17.0.0",
-    "react-redux": "^7.2.0",
     "@material-ui/core": "^4.12.0",
     "@material-ui/icons": "^4.11.0",
-    "@openimis/fe-core": "*"
+    "@openimis/fe-core": "*",
+    "react": "^17.0.0",
+    "react-dom": "^17.0.0",
+    "react-redux": "^7.2.0"
   },
   "dependencies": {
-    "@babel/runtime": "^7.9.0"
+    "@babel/runtime": "^7.9.0",
+    "maplibre-gl": "5.24.1"
   },
   "devDependencies": {
-    "rollup": "^2.10.0",
-    "@rollup/plugin-babel": "^5.0.0",
     "@babel/core": "^7.9.6",
+    "@babel/plugin-transform-runtime": "^7.9.0",
     "@babel/preset-env": "^7.9.6",
     "@babel/preset-react": "^7.9.4",
-    "@babel/plugin-transform-runtime": "^7.9.0"
+    "@rollup/plugin-babel": "^5.0.0",
+    "rollup": "^2.10.0"
   }
 }

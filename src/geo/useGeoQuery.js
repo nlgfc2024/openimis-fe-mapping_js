@@ -16,8 +16,9 @@ export default function useGeoQuery(operation, variables, refresh = 0, skip = fa
     dispatch(graphqlWithVariables(operation, JSON.parse(variablesKey))).then((action) => {
       if (!active) return;
       const failed = action.error || action.payload?.errors?.length;
+      const oversized = action.payload?.errors?.some((error) => String(error.message).includes("MAPPING_HOUSEHOLD_SELECTION_TOO_LARGE"));
       setState({ loading: false, data: failed ? null : action.payload?.data,
-        error: failed ? "Geospatial data could not be loaded. Check your access and try again." : null, key });
+        error: failed ? oversized ? "This project exceeds the 50,000 household point limit. No partial household map is displayed." : "Geospatial data could not be loaded. Check your access and try again." : null, key });
     }).catch(() => {
       if (active) setState({ loading: false, data: null, error: "Geospatial request failed. Try again.", key });
     });

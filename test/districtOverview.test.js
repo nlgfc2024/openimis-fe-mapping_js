@@ -29,8 +29,10 @@ const dispatch=async(action)=>{
   if(action.query.includes('query GeoGeometry'))data={mappingGeometryAccess:{status:'available',revision:'1',observedRevision:'1',
     relation:action.variables.id==='geo:alpha'?'source_area_association':'boundary',geojson:geometries[action.variables.id]}};
   if(action.query.includes('query GeographicPoints'))data={mappingPoints:{totalCount:0,scopedCount:67,items:[]}};
+  if(action.query.includes('query MappingDashboardSummary'))data={mappingSummary:{status:'available',scopeName:action.variables.project?'Alpha project':action.variables.reference==='geo:alpha'?'Alpha':'Dedza',
+    projectCount:1,openProjectCount:1,individualCount:0,householdCount:1,householdsWithGps:action.variables.gps?1:null,gender:{male:0,female:0,other:0,unknown:0}}};
   if(action.query.includes('query CatchmentProjects'))data={mappingCatchmentProjects:{totalCount:action.variables.id==='geo:alpha'?1:0,items:action.variables.id==='geo:alpha'?[project]:[]}};
-  if(action.query.includes('query ProjectHouseholdPoints'))data={mappingProjectHouseholds:{totalCount:1,scopedCount:1,
+  if(action.query.includes('query ProjectHouseholdPoints'))data={mappingProjectHouseholdLocations:{totalCount:1,scopedCount:1,
     items:[{id:'household:1',code:'H1',name:'Household H1',kind:'household',sourceInstance:'ubr',latitude:1.02,longitude:1.02}]}};
   return {payload:{data}};
 };
@@ -55,6 +57,8 @@ const catchmentSelect=()=>root.querySelector('select[aria-label="Micro-catchment
 (async()=>{
   await render();await click(button('Pick Dedza'));
   assert(root.textContent.includes('51 authorised catchments listed'));
+  assert(root.querySelector('[aria-label="Mapping summary"]').textContent.includes('Programme summary — Dedza'));
+  assert(operations.some(op=>op.query.includes('query MappingDashboardSummary')&&op.variables.reference==='geo:district'));
   assert.deepEqual(operations.filter((op)=>op.query.includes('query GeoScope')).map((op)=>op.variables.offset),[0,50]);
   assert.equal(root.querySelectorAll('[aria-label="Geographic boundary and point map"] path').length,3,'District and both published catchments render together');
   assert.equal(catchmentSelect().options.length,52,'Unavailable catchments remain listed beyond the first page');
@@ -87,12 +91,21 @@ const catchmentSelect=()=>root.querySelector('select[aria-label="Micro-catchment
   assert.equal(boundary('Alpha (source-area association)').querySelector('path').getAttribute('stroke-width'),'4');
   assert.notEqual(boundary('Alpha (source-area association)').querySelector('path').getAttribute('d'),overview,'Selecting fits the catchment, not the district');
   assert(root.querySelector('select[aria-label="Project in selected catchment"]'));
-  assert(root.textContent.includes('1 of 1 enrolled households'));
-  assert.equal(root.querySelectorAll('circle').length,1);
+  assert(root.textContent.includes('1 of 1 households have GPS'));
+  assert(root.querySelector('[aria-label="Mapping summary"]').textContent.includes('Programme summary — Alpha project'));
+  assert(operations.some(op=>op.query.includes('query MappingDashboardSummary')&&op.variables.project===project.id));
+  assert.equal(root.querySelectorAll('svg[aria-label="Geographic boundary and point map"] circle').length,1);
+  const projectToggle=()=>[...root.querySelectorAll('label')].find((node)=>node.textContent==='Explore catchment projects')?.querySelector('input');
+  await act(async()=>{projectToggle().click();await Promise.resolve();});
+  assert.equal(root.querySelectorAll('svg[aria-label="Geographic boundary and point map"] circle').length,0,'Disabling the reused project control clears household markers');
+  assert(!root.querySelector('select[aria-label="Project in selected catchment"]'));
+  await act(async()=>{projectToggle().click();await Promise.resolve();});
+  assert.equal(root.querySelectorAll('svg[aria-label="Geographic boundary and point map"] circle').length,1,'Re-enabling project exploration reuses the authorised project query');
   await act(async()=>{Simulate.change(root.querySelector('select[aria-label="Project in selected catchment"]'),{target:{value:''}});await Promise.resolve();});
-  assert.equal(root.querySelectorAll('circle').length,0,'Clearing the project clears its household layer');
+  assert.equal(root.querySelectorAll('svg[aria-label="Geographic boundary and point map"] circle').length,0,'Clearing the project clears its household layer');
+  assert(root.querySelector('[aria-label="Mapping summary"]').textContent.includes('Programme summary — Alpha'));
   await act(async()=>{Simulate.change(root.querySelector('select[aria-label="Project in selected catchment"]'),{target:{value:project.id}});await Promise.resolve();});
-  assert.equal(root.querySelectorAll('circle').length,1);
+  assert.equal(root.querySelectorAll('svg[aria-label="Geographic boundary and point map"] circle').length,1);
   await click(button('Fit all layers'));
   assert.equal(boundary('Alpha (source-area association)').querySelector('path').getAttribute('d'),overview);
   await click(boundary('Alpha (source-area association)'));
@@ -100,17 +113,19 @@ const catchmentSelect=()=>root.querySelector('select[aria-label="Micro-catchment
   await click(button('Back to district'));
   assert.equal(catchmentSelect().value,'');
   assert.equal(boundary('Alpha (source-area association)').querySelector('path').getAttribute('d'),overview);
-  assert.equal(root.querySelectorAll('circle').length,0,'Back clears the project household layer');
+  assert.equal(root.querySelectorAll('svg[aria-label="Geographic boundary and point map"] circle').length,0,'Back clears the project household layer');
   await act(async()=>{Simulate.change(catchmentSelect(),{target:{value:'geo:missing'}});await Promise.resolve();});
   assert(root.textContent.includes('No accepted geometry can be displayed'));
-  assert(root.textContent.includes('No accepted boundary'));
+  assert(root.textContent.includes('No shape available'));
   await act(async()=>{Simulate.keyDown(boundary('Beta (boundary)'),{key:'Enter'});await Promise.resolve();});
   assert.equal(catchmentSelect().value,'geo:beta');
   assert.equal(JSON.stringify(geometries),original,'Cross-district geometry remains unmodified');
   const before=operations.length;
   rights=[954001];await render();await click(button('Pick Dedza'));
+  assert(!projectToggle(),'The project control is omitted for map-only users');
+  assert(!root.querySelector('[aria-label="Mapping summary"]'),'Programme summaries are omitted for map-only users');
   await click(boundary('Alpha (source-area association)'));
-  assert(!operations.slice(before).some((op)=>op.query.includes('mappingCatchmentProjects')||op.query.includes('mappingProjectHouseholds')),'Map-only users do not request projects or household GPS');
+  assert(!operations.slice(before).some((op)=>op.query.includes('mappingCatchmentProjects')||op.query.includes('mappingProjectHouseholdLocations')),'Map-only users do not request projects or household GPS');
   failPage=true;await click(button('Refresh map'));
   assert(root.textContent.includes('complete authorised list could not be loaded'));
   assert.equal(root.querySelectorAll('[aria-label="Geographic boundary and point map"] path').length,0,'An incomplete page is not presented as a complete overview');

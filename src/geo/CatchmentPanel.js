@@ -1,17 +1,17 @@
 import React, { useState } from "react";
 import { Box, Button, ButtonBase, ButtonGroup, Paper, Typography } from "@material-ui/core";
 import { TextInput } from "@openimis/fe-core";
-import { makeStyles } from "@material-ui/core/styles";
+import { fade, makeStyles } from "@material-ui/core/styles";
 import { catchmentColor } from "./geoCollections";
 
 const useStyles = makeStyles((theme) => ({
-  panel: { padding: 12, background: "#f7fafb", borderColor: "#d9e4e8" },
+  panel: { padding: 14, borderRadius: 10, boxShadow: theme.shadows[1], background: fade(theme.palette.primary.main, 0.05), borderColor: theme.palette.divider },
   filters: { display: "flex", width: "100%", marginBottom: 10, "& button": { flex: 1, fontSize: 12, textTransform: "none", lineHeight: 1.3 } },
-  filterActive: { background: "#deefeb", color: "#075b50", fontWeight: 700 },
+  filterActive: { background: theme.palette.primary.main, color: theme.palette.primary.contrastText, fontWeight: 700, "&:hover": { background: theme.palette.primary.dark } },
   list: { maxHeight: 410, overflowY: "auto", overflowX: "hidden", marginTop: 4 },
   row: { width: "100%", display: "flex", justifyContent: "flex-start", gap: 8, padding: "10px 8px", borderRadius: 6, textAlign: "left",
-    color: theme.palette.text.primary, "&:hover": { background: "#eaf2f4" }, "&:focus-visible": { outline: "2px solid #00796b", outlineOffset: -2 } },
-  selected: { background: "#deeeeb", fontWeight: 700 },
+    color: theme.palette.text.primary, "&:hover": { background: theme.palette.action.hover }, "&:focus-visible": { outline: `2px solid ${theme.palette.primary.main}`, outlineOffset: -2 } },
+  selected: { background: fade(theme.palette.primary.main, 0.14), fontWeight: 700 },
   name: { flex: 1, minWidth: 0, overflowWrap: "anywhere", fontSize: 14, lineHeight: 1.5 },
   swatch: { width: 9, height: 9, borderRadius: 3, flexShrink: 0 },
   badge: { flexShrink: 0, fontSize: 11, fontWeight: 600, padding: "3px 6px", borderRadius: 9,

@@ -1,14 +1,16 @@
 import React, { useState } from "react";
-import { Box, Button, MenuItem, Paper, TextField, Typography, TablePagination, Checkbox, FormControlLabel } from "@material-ui/core";
+import { Box, Button, MenuItem, Paper, TextField, Typography, TablePagination, Checkbox, FormControlLabel, Grid, Accordion, AccordionSummary, AccordionDetails, Chip } from "@material-ui/core";
+import ExpandMore from "@material-ui/icons/ExpandMore";
+import LocationStatusCard from "./LocationStatusCard";
 import useGeoQuery from "./useGeoQuery";
 import useGeoCollection from "./useGeoCollection";
 import useBoundaryLayers from "./useBoundaryLayers";
 import { catchmentColor } from "./geoCollections";
+import MappingSummary from "./MappingSummary";
 import CatchmentPanel from "./CatchmentPanel";
 import { makeStyles } from "@material-ui/core/styles";
 import BoundaryMap from "./BoundaryMap";
 import PublicationStatus from "./PublicationStatus";
-import { usablePoint } from "./publication";
 import { Autocomplete, PublishedComponent, useModulesManager } from "@openimis/fe-core";
 import { useSelector } from "react-redux";
 import { hasCapability, mappingConfiguration } from "../configuration";
@@ -22,8 +24,8 @@ const SCOPE = `query GeoScope($source:String!,$district:String!,$offset:Int!,$li
   catchments:mappingAreas(sourceInstance:$source,kind:"micro_catchment",microCatchmentUuid:$micro,districtUuid:$district,offset:$offset,limit:$limit){totalCount items{${FIELDS}}}}`;
 const POINTS = `query GeographicPoints($id:ID!,$offset:Int!,$limit:Int!){
   mappingPoints(areaReferenceId:$id,offset:$offset,limit:$limit){totalCount scopedCount items{${FIELDS}}}}`;
-const HOUSEHOLDS = `query ProjectHouseholdPoints($id:UUID!,$offset:Int!,$limit:Int!){
-  mappingProjectHouseholds(projectId:$id,offset:$offset,limit:$limit){totalCount scopedCount
+const HOUSEHOLDS = `query ProjectHouseholdPoints($id:UUID!){
+  mappingProjectHouseholdLocations(projectId:$id){totalCount scopedCount
     items{id code name kind sourceInstance latitude longitude accuracy elevation syncedAt pointStatus}}}`;
 const EMPTY = [];
 const OVERVIEW = { id: "", name: "All catchments — district overview" };
@@ -35,44 +37,21 @@ const useOverviewStyles = makeStyles((theme) => ({
 }));
 
 function BoundaryPublication({ reference, record = {} }) {
-  return <Box>
-    <PublicationStatus reference={reference} result={record.result} loading={record.loading !== false} error={record.error} />
-    {usablePoint(reference) && record.result?.status !== "available" &&
-      <Typography variant="body2">Geographic coordinates are available independently of a boundary.</Typography>}
-  </Box>;
+  return <PublicationStatus reference={reference} result={record.result} loading={record.loading !== false} error={record.error} />;
 }
 
 const PROJECTS = `query CatchmentProjects($id:ID!,$offset:Int!,$limit:Int!){
   mappingCatchmentProjects(referenceId:$id,offset:$offset,limit:$limit){totalCount items{id code name status}}}`;
 
 function ProjectHouseholds({ projectId, refresh, householdAccess, children }) {
-  const [householdPage, setHouseholdPage] = useState(0);
-  const [householdPageSize, setHouseholdPageSize] = useState(50);
-  const householdState = useGeoQuery(HOUSEHOLDS, { id: projectId || "", offset: householdPage * householdPageSize, limit: householdPageSize },
-    refresh, !projectId || !householdAccess);
-  const householdData = householdState.data?.mappingProjectHouseholds;
-  const householdPoints = householdData?.items || EMPTY;
-  const lastHouseholdPage = Math.max(0, Math.ceil((householdData?.totalCount || 0) / householdPageSize) - 1);
-  React.useEffect(() => {
-    if (householdData && householdPage > lastHouseholdPage) setHouseholdPage(0);
-  }, [householdData, householdPage, lastHouseholdPage]);
-  const householdPanel = <>
-    {projectId && householdAccess && <Box my={1}>
-      <Typography variant="subtitle1">Enrolled household locations</Typography>
-      <Typography variant="body2">Authorised households linked to active project enrolments. Households sharing exact GPS on this page use a counted marker. Household GPS does not establish polygon coverage or an individual measurement.</Typography>
-      {householdState.loading && <Typography role="status">Reading enrolled household coordinates…</Typography>}
-      {householdState.error && <Typography color="error" role="alert">{householdState.error}</Typography>}
-      {householdData && <>
-        <Typography variant="body2">{householdData.totalCount} of {householdData.scopedCount} enrolled households have usable stored GPS.
-          {householdData.totalCount === 0 && " No household markers are available for this project within your access scope."}</Typography>
-        <TablePagination component="div" count={householdData.totalCount} page={Math.min(householdPage, lastHouseholdPage)}
-          rowsPerPage={householdPageSize} rowsPerPageOptions={[25, 50, 100]} labelRowsPerPage="Households per page"
-          onPageChange={(_, page) => setHouseholdPage(page)}
-          onRowsPerPageChange={(event) => { setHouseholdPageSize(Number(event.target.value)); setHouseholdPage(0); }} />
-      </>}
-    </Box>}
-    {projectId && !householdAccess && <Typography variant="body2">Household GPS layer is unavailable. It requires project GPS access and an enabled household overlay.</Typography>}
-  </>;
+  const householdState = useGeoQuery(HOUSEHOLDS, { id: projectId || "" }, refresh, !projectId || !householdAccess);
+  const householdData = householdState.data?.mappingProjectHouseholdLocations;
+  const complete = householdData && Array.isArray(householdData.items) && householdData.items.length === householdData.totalCount;
+  const householdPoints = complete ? householdData.items : EMPTY;
+  const householdPanel = projectId ? <LocationStatusCard kind="household" scope="Enrolled households in this project"
+    count={complete ? householdData.totalCount : undefined} total={complete ? householdData.scopedCount : undefined}
+    loading={householdState.loading} restricted={!householdAccess}
+    error={householdState.error || (householdData && !complete ? "The complete household selection could not be loaded. Refresh the map to try again." : null)} /> : null;
   return children(householdPoints, householdPanel);
 }
 
@@ -96,7 +75,7 @@ function DistrictView({ district, microUuid, refresh, projectId, projectAccess, 
     if (result?.status !== "available") return [];
     return [{ id: r.id, color: r.kind === "district" ? "#1565c0" : catchmentColor(refs.indexOf(r)),
       name: `${r.name} (${result.relation === "source_area_association" ? "source-area association" : result.relation || "unspecified relation"})`,
-      selectable: r.kind === "micro_catchment", geojson: result.geojson }];
+      selectable: r.kind === "micro_catchment", geojson: result.geojson, reference: r, publication: result }];
   });
   const chooseCatchment = (id) => { setSelected(id); setFocusRevision((value) => value + 1); setSelectedProject(null); setPointPage(0); };
   const pointArea = micro || districtRef;
@@ -120,8 +99,9 @@ function DistrictView({ district, microUuid, refresh, projectId, projectAccess, 
   const relationLabel = (r) => {
     const result = records[r.id]?.result;
     const relation = result ? result.relation : r.geometryRelation;
-    return relation === "source_area_association" ? "source-area association" : relation || "unspecified relation";
+    return relation === "source_area_association" ? "Source-area association" : relation === "boundary" ? "Boundary" : relation || "Area type not specified";
   };
+  const shapeStatusLabel = (r) => ({ Available: "Shape available", Unavailable: "No shape", "Read failed": "Could not load", "Loading publication": "Loading…" }[statusLabel(r)] || statusLabel(r));
   return <Box>
     {state.loading && <Typography role="status">Loading all authorised catchments…</Typography>}
     {state.error && <Typography color="error" role="alert">{state.error}</Typography>}
@@ -141,8 +121,6 @@ function DistrictView({ district, microUuid, refresh, projectId, projectAccess, 
       {!micro && " Select a catchment on the map or from the list to zoom to it."}
       {micro && focus && " Fitted to the selected geometry; Fit all layers restores the full visible extent."}
     </Typography>}
-    {!projectId && projectAccess && <FormControlLabel control={<Checkbox checked={showProjects}
-      onChange={() => { setShowProjects((value) => !value); setSelectedProject(null); }} />} label="Explore catchment projects" />}
     {!projectId && showProjects && projectAccess && micro && <Box my={1}>
       {projectState.loading && <Typography role="status">Loading authorised catchment projects…</Typography>}
       {projectState.error && <Typography role="alert" color="error">{projectState.error}</Typography>}
@@ -157,41 +135,60 @@ function DistrictView({ district, microUuid, refresh, projectId, projectAccess, 
       {micro.matched && !projectState.loading && !projectState.error && !projects.length &&
         <Typography>No authorised linked projects are available for this catchment.</Typography>}
     </Box>}
-    <Box className={classes.mapLayout}>
-      {!microUuid && <Box className={classes.catchmentPanel}>
-        <CatchmentPanel references={refs} records={records} district={districtRef} selectedId={micro?.id} onSelect={chooseCatchment} />
-      </Box>}
-      <Box className={classes.mapArea}>
-        <ProjectHouseholds key={`${effectiveProjectId || ""}:${refresh}`} projectId={effectiveProjectId} refresh={refresh} householdAccess={householdAccess}>
-          {(householdPoints, householdPanel) => <>
-            <BoundaryMap key={`${district.id}:${micro?.id || "overview"}:${refresh}:${focusRevision}`} layers={layers}
-              compactLegend focusLayerId={focus} selectedLayerId={micro?.id} onSelectLayer={microUuid ? undefined : chooseCatchment}
+    <MappingSummary areaReferenceId={pointArea?.id} projectId={effectiveProjectId} projectAccess={projectAccess}
+      householdAccess={householdAccess} refresh={refresh} />
+    <ProjectHouseholds projectId={effectiveProjectId} refresh={refresh} householdAccess={householdAccess}>
+      {(householdPoints, householdPanel) => <>
+        <Box className={classes.mapLayout}>
+          {!microUuid && <Box className={classes.catchmentPanel}>
+            <CatchmentPanel references={refs} records={records} district={districtRef} selectedId={micro?.id} onSelect={chooseCatchment} />
+          </Box>}
+          <Box className={classes.mapArea}>
+            <BoundaryMap layers={layers}
+              compactLegend focusLayerId={focus} focusRequest={focusRevision} selectedLayerId={micro?.id} onSelectLayer={microUuid ? undefined : chooseCatchment}
+              projectControl={!projectId && projectAccess ? <FormControlLabel control={<Checkbox checked={showProjects}
+                onChange={() => { setShowProjects((value) => !value); setSelectedProject(null); }} />} label="Explore catchment projects" /> : null}
               points={pointState.data?.mappingPoints?.items || EMPTY} householdPoints={householdPoints} />
-            {householdPanel}
-          </>}
-        </ProjectHouseholds>
-      </Box>
-    </Box>
-    {pointArea && <Box my={1}>
-      <Typography variant="body2">{micro ? "Points for the selected micro-catchment and its verified members." : "Geographic points in the selected district and source."} Coordinates are geographic reference data.</Typography>
-      {pointState.loading && <Typography role="status">Reading stored geographic coordinates…</Typography>}
-      {pointState.error && <Typography color="error" role="alert">{pointState.error}</Typography>}
-      {pointData && <>
-        <Typography variant="body2">{pointData.totalCount} of {pointData.scopedCount} geographic records have usable coordinates.
-          {pointData.totalCount === 0 && " No usable geographic coordinates are stored for this selection."}</Typography>
-        <TablePagination component="div" count={pointData.totalCount} page={Math.min(pointPage, lastPointPage)} rowsPerPage={pointPageSize}
-          rowsPerPageOptions={[25, 50, 100]} labelRowsPerPage="Points per page" onPageChange={(_, page) => setPointPage(page)}
-          onRowsPerPageChange={(event) => { setPointPageSize(Number(event.target.value)); setPointPage(0); }} />
+          </Box>
+        </Box>
+        <Grid container spacing={2} style={{ marginTop: 8 }}>
+          {householdPanel && <Grid item xs={12} md={pointArea ? 6 : 12}>{householdPanel}</Grid>}
+          {pointArea && <Grid item xs={12} md={householdPanel ? 6 : 12}>
+            <LocationStatusCard kind="area" scope={micro ? "Catchment and verified village records" : "Imported location records in this district"}
+              count={pointData?.totalCount} total={pointData?.scopedCount} loading={pointState.loading} error={pointState.error}>
+              {pointData?.totalCount > 25 && <TablePagination component="div" count={pointData.totalCount}
+                page={Math.min(pointPage, lastPointPage)} rowsPerPage={pointPageSize} rowsPerPageOptions={[25, 50, 100]}
+                labelRowsPerPage="Locations per page" onPageChange={(_, page) => setPointPage(page)}
+                onRowsPerPageChange={(event) => { setPointPageSize(Number(event.target.value)); setPointPage(0); }} />}
+            </LocationStatusCard>
+          </Grid>}
+        </Grid>
       </>}
+    </ProjectHouseholds>
+    {(districtRef || micro) && <Box mt={3} mb={1.5}>
+      <Typography variant="h6" component="h2">Boundary status</Typography>
+      <Typography variant="body2" color="textSecondary">Published shapes for the district{micro ? " and selected catchment" : ""}.</Typography>
     </Box>}
-    {districtRef && <BoundaryPublication reference={districtRef} record={records[districtRef.id]} />}
-    {micro && <BoundaryPublication reference={micro} record={records[micro.id]} />}
-    {refs.length > 0 && <details><summary>Catchment publications ({refs.length})</summary>
-      {refs.map((r) => <Box key={r.id} my={1}>
-        <Button disabled={!!microUuid} onClick={() => chooseCatchment(r.id)}>{r.name} — {r.code}</Button>
-        <Typography variant="caption">{statusLabel(r)} · {relationLabel(r)}</Typography>
-      </Box>)}
-    </details>}
+    <Grid container spacing={2}>
+      {districtRef && <Grid item xs={12} md={micro ? 6 : 12}><BoundaryPublication reference={districtRef} record={records[districtRef.id]} /></Grid>}
+      {micro && <Grid item xs={12} md={districtRef ? 6 : 12}><BoundaryPublication reference={micro} record={records[micro.id]} /></Grid>}
+    </Grid>
+    {!microUuid && refs.length > 1 && <Accordion elevation={0} style={{ marginTop: 16, border: "1px solid #dce7e7", borderRadius: 8 }}>
+      <AccordionSummary expandIcon={<ExpandMore />}>
+        <Box display="flex" alignItems="center" flexWrap="wrap" style={{ gap: 10 }}>
+          <Typography variant="subtitle1">All catchments</Typography><Chip size="small" variant="outlined" label={`${refs.length} total`} />
+          <Typography variant="caption" color="textSecondary">View shape availability or select another catchment</Typography>
+        </Box>
+      </AccordionSummary>
+      <AccordionDetails style={{ display: "block", maxHeight: 320, overflowY: "auto" }}>
+        {refs.map((r) => <Box key={r.id} display="flex" alignItems="center" justifyContent="space-between"
+          style={{ gap: 12, padding: "8px 0", borderBottom: "1px solid #edf1f2" }}>
+          <Box style={{ minWidth: 0 }}><Button onClick={() => chooseCatchment(r.id)} style={{ textTransform: "none", textAlign: "left", overflowWrap: "anywhere" }}>{r.name} · {r.code}</Button>
+            <Typography variant="caption" color="textSecondary" component="div" style={{ marginLeft: 8 }}>{relationLabel(r)}</Typography></Box>
+          <Chip size="small" label={shapeStatusLabel(r)} variant="outlined" />
+        </Box>)}
+      </AccordionDetails>
+    </Accordion>}
     {!state.loading && !state.error && !refs.length && <Typography>No authorised micro-catchment references are available for this selection.</Typography>}
   </Box>;
 }
@@ -226,7 +223,8 @@ function MappingContent({ microCatchmentUuid, projectId, projectAccess, househol
     {district ? <DistrictView key={`${district.id}:${projectId || ""}:${refresh}`} district={district}
       microUuid={microCatchmentUuid} refresh={refresh} projectId={projectId} projectAccess={projectAccess} householdAccess={householdAccess} />
       : !state.loading && <ProjectHouseholds key={`${projectId || ""}:${refresh}`} projectId={projectId} refresh={refresh} householdAccess={householdAccess}>
-        {(householdPoints, householdPanel) => <>{projectId && householdAccess && <BoundaryMap householdPoints={householdPoints} />}{householdPanel}</>}
+        {(householdPoints, householdPanel) => <><MappingSummary projectId={projectId} projectAccess={projectAccess} householdAccess={householdAccess} refresh={refresh} />
+          {projectId && householdAccess && <BoundaryMap householdPoints={householdPoints} />}{householdPanel}</>}
       </ProjectHouseholds>}
 
   </Paper>;
